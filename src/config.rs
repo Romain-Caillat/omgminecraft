@@ -3,14 +3,16 @@ use std::{net::SocketAddr, path::PathBuf};
 use anyhow::{Context, Result};
 use ipnet::IpNet;
 
+use crate::auth::AuthMode;
+
 /// Configuration, lue une fois au démarrage depuis l'environnement.
 pub struct Config {
     /// Racine des données : `instances/`, `java/`, `tmp/`, `omg.json`.
     pub data_dir: PathBuf,
     pub listen: SocketAddr,
-    /// Seules les IP de ces réseaux atteignent le panel. Par défaut : NetBird
-    /// (100.64.0.0/10) et la boucle locale — le LAN n'y a pas accès.
-    pub allowed: Vec<IpNet>,
+    /// Qui entre : identité nb-gate (écoute locale derrière Caddy) ou, en
+    /// repli, IP source dans `OMG_ALLOWED_CIDRS`. Voir `auth.rs`.
+    pub auth: AuthMode,
     /// Port imposé à chaque instance au démarrage : c'est celui qu'ouvre la
     /// policy NetBird, une instance ne doit pas pouvoir en changer.
     pub game_port: u16,
@@ -44,6 +46,15 @@ impl Config {
             .filter(|s| !s.is_empty())
             .map(|s| s.parse::<IpNet>().with_context(|| format!("OMG_ALLOWED_CIDRS: {s}")))
             .collect::<Result<Vec<_>>>()?;
+        let listen: SocketAddr = var("OMG_LISTEN", "0.0.0.0:8080").parse().context("OMG_LISTEN")?;
+        let groups: Vec<String> = var("OMG_ADMIN_GROUPS", "admin,team-minecraft-admin")
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        anyhow::ensure!(!groups.is_empty(), "OMG_ADMIN_GROUPS vide");
+        let auth = AuthMode::new(&var("OMG_AUTH", "auto"), listen, groups, allowed)?;
         let data_dir: PathBuf = var("OMG_DATA_DIR", "/srv/minecraft").into();
         let backup_hour: u32 = var("OMG_BACKUP_HOUR", "4").parse().context("OMG_BACKUP_HOUR")?;
         anyhow::ensure!(backup_hour < 24, "OMG_BACKUP_HOUR : entre 0 et 23");
@@ -64,8 +75,8 @@ impl Config {
             share_listen: var("OMG_SHARE_LISTEN", "0.0.0.0:8081").parse().context("OMG_SHARE_LISTEN")?,
             share_url: var("OMG_SHARE_URL", "http://localhost:8081"),
             data_dir,
-            listen: var("OMG_LISTEN", "0.0.0.0:8080").parse().context("OMG_LISTEN")?,
-            allowed,
+            listen,
+            auth,
             game_port: var("OMG_GAME_PORT", "25565").parse().context("OMG_GAME_PORT")?,
             default_memory_mb: var("OMG_DEFAULT_MEMORY_MB", "6144")
                 .parse()

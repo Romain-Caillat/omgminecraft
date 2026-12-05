@@ -1,7 +1,7 @@
-use std::{convert::Infallible, net::IpAddr, net::SocketAddr, sync::Arc};
+use std::{convert::Infallible, net::SocketAddr, sync::Arc};
 
 use axum::{
-    extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Request, State},
     http::StatusCode,
     middleware::{self, Next},
     response::{
@@ -18,6 +18,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use crate::{
     app::App,
+    auth::{self, NbUser},
     backups,
     modpacks, share,
     error::{ApiResult, AppError},
@@ -32,6 +33,7 @@ type AppState = State<Arc<App>>;
 pub fn router(app: Arc<App>) -> Router {
     let api = Router::new()
         .route("/status", get(status))
+        .route("/me", get(me))
         .route("/events", get(events))
         .route("/console", post(console))
         .route("/server/stop", post(stop))
@@ -89,24 +91,29 @@ pub fn router(app: Arc<App>) -> Router {
         .with_state(app)
 }
 
-/// Le panel n'a pas de comptes : l'accès, c'est NetBird. On refuse donc tout
-/// ce qui ne vient pas d'un réseau autorisé, le LAN en particulier.
+/// Le panel n'a pas de comptes : l'accès, c'est NetBird — par l'identité que
+/// nb-gate fait passer via Caddy, ou à défaut par l'IP source (`auth.rs`).
 async fn guard(
     State(app): AppState,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
-    let ip = match addr.ip() {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6)),
-        ip => ip,
-    };
-    if app.cfg.allowed.iter().any(|n| n.contains(&ip)) {
-        next.run(req).await
-    } else {
-        tracing::warn!("refusé : {ip} {}", req.uri());
-        (StatusCode::FORBIDDEN, "accès réservé au VPN").into_response()
+    match auth::check(&app.cfg.auth, req.headers(), addr) {
+        Ok(user) => {
+            req.extensions_mut().insert(user);
+            next.run(req).await
+        }
+        Err(why) => {
+            tracing::warn!("refusé : {why} — {}", req.uri());
+            (StatusCode::FORBIDDEN, "accès réservé aux admins NetBird").into_response()
+        }
     }
+}
+
+/// La personne connectée (`null` en mode cidr, qui n'a pas d'identité).
+async fn me(Extension(user): Extension<Option<NbUser>>) -> Json<Value> {
+    Json(json!({ "user": user }))
 }
 
 async fn status(State(app): AppState) -> Json<Value> {

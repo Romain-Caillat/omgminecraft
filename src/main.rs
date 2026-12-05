@@ -1,4 +1,5 @@
 mod app;
+mod auth;
 mod backups;
 mod config;
 mod error;
@@ -48,6 +49,7 @@ async fn main() -> anyhow::Result<()> {
         app.cfg.data_dir.display(),
         app.cfg.backup_dir.display()
     );
+    tracing::info!("accès au panel : {}", app.cfg.auth.describe());
     axum::serve(
         listener,
         routes::router(app.clone()).into_make_service_with_connect_info::<SocketAddr>(),

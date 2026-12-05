@@ -12,14 +12,19 @@ Environment=OMG_BACKUP_DIR=/srv/backups
 # Environment=OMG_BACKUP_HOUR=4
 # Environment=OMG_BACKUP_RETENTION_DAYS=14
 # Environment=OMG_BACKUP_MAX_GB=3
-Environment=OMG_LISTEN=0.0.0.0:8080
+# Local seulement : le Caddy de mc-panel fait le forward_auth vers nb-gate et
+# passe l'identité (X-NB-*). Écoute locale => OMG_AUTH=auto vaut nb-gate.
+# Repli sans nb-gate : OMG_LISTEN=0.0.0.0:8080 (filtre par IP source).
+Environment=OMG_LISTEN=127.0.0.1:8080
+# Environment=OMG_ADMIN_GROUPS=admin,team-minecraft-admin
 Environment=OMG_PUBLIC_ADDRESS=mc.secretofarasgrasa.com
 # Surface joueurs : pages de téléchargement des packs clients, seule chose
-# ouverte à team-minecraft en plus du jeu (policy NetBird, port 8081).
+# ouverte à team-game en plus du jeu (policy NetBird, port 8081).
 Environment=OMG_SHARE_LISTEN=0.0.0.0:8081
 Environment=OMG_SHARE_URL=http://minecraft.netbird.selfhosted:8081
 # Secrets (OMG_CURSEFORGE_API_KEY=…), hors dépôt : root:root 600.
 EnvironmentFile=-/etc/omgminecraft.env
+# Mode cidr seulement :
 # Environment=OMG_ALLOWED_CIDRS=100.64.0.0/10,127.0.0.0/8,::1/128
 # Environment=OMG_GAME_PORT=25565
 # Environment=OMG_DEFAULT_MEMORY_MB=6144

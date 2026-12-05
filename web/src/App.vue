@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { api, kindLabel, MODDED, stateLabel, type Instance, type Status } from './api';
+import { api, kindLabel, MODDED, stateLabel, type Instance, type Me, type Status } from './api';
 import NewInstance from './components/NewInstance.vue';
 import ConsolePanel from './components/ConsolePanel.vue';
 import FilesPanel from './components/FilesPanel.vue';
@@ -28,6 +28,7 @@ const error = ref('');
 /** Interface chargée par cet onglet, et celle que sert le panel. */
 const build = ref('');
 const stale = ref(false);
+const me = ref<Me['user']>(null);
 
 const selected = computed(() => instances.value.find((i) => i.id === selectedId.value) ?? null);
 const runningId = computed(() => (status.value.state === 'stopped' ? null : status.value.instance));
@@ -142,6 +143,7 @@ onUnmounted(() => {
 onMounted(() => {
   refresh();
   connect();
+  api.me().then((m) => (me.value = m.user)).catch(() => {});
   fetch('/api/status')
     .then((r) => r.json())
     .then((s) => (address.value = s.address ?? ''))
@@ -195,6 +197,7 @@ watch(modded, (m) => {
     <div class="actions">
       <button v-if="runningId" :disabled="busy || status.state === 'stopping'" @click="act(api.restart)">Redémarrer</button>
       <button v-if="runningId" class="danger" :disabled="busy || status.state === 'stopping'" @click="act(api.stop)">Arrêter</button>
+      <span v-if="me" class="who" :title="`${me.email} — ${me.groups.join(', ')}`">{{ me.name }}</span>
       <span class="conn" :class="{ off: !connected }" :title="connected ? 'connecté' : 'connexion perdue'"></span>
     </div>
   </header>

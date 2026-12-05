@@ -38,14 +38,44 @@ il se télécharge tout seul).
 
 ## Accès et sécurité
 
-Le panel **n'a pas de comptes** : l'authentification, c'est NetBird. Deux verrous :
+Le panel **n'a pas de comptes** : l'authentification, c'est NetBird. Deux modes,
+choisis par `OMG_AUTH` (défaut `auto`) :
 
-1. **Dans l'application** : toute requête dont l'IP source n'est pas dans
-   `OMG_ALLOWED_CIDRS` (par défaut NetBird `100.64.0.0/10` + boucle locale) reçoit
-   un 403. Le LAN n'y a donc **pas** accès, même s'il atteint le port.
-2. **Dans NetBird** : seuls les groupes autorisés par une policy atteignent le port
-   du panel. Les joueurs (`team-minecraft`) n'ont que `25565/tcp` ; le panel est
-   réservé à un groupe dédié.
+- **`nb-gate`** (choisi automatiquement si `OMG_LISTEN` est une adresse de boucle
+  locale) : le panel est derrière un Caddy qui fait un `forward_auth` vers
+  [nb-gate](https://github.com/Romain-Caillat/homeserver). nb-gate reconnaît la
+  personne à son IP NetBird et Caddy pose `X-NB-User` (email), `X-NB-Name`
+  (encodé en pourcentage) et `X-NB-Groups` (séparés par `,`). Le panel entre sans
+  login si un des groupes est dans `OMG_ADMIN_GROUPS`, affiche le nom en haut à
+  droite, et répond 403 sinon — y compris à une requête locale sans en-têtes.
+  Ces en-têtes ne valent que parce que personne ne joint le panel sans passer par
+  Caddy : **`OMG_AUTH=nb-gate` refuse de démarrer si `OMG_LISTEN` n'est pas en
+  boucle locale.** Bloc Caddy :
+
+  ```caddy
+  route {
+  	request_header -X-NB-User
+  	request_header -X-NB-Name
+  	request_header -X-NB-Groups
+  	forward_auth 192.168.1.180:8090 {
+  		uri /verify?group=admin,team-minecraft-admin
+  		copy_headers X-NB-User X-NB-Name X-NB-Groups
+  	}
+  	reverse_proxy 127.0.0.1:8080
+  }
+  ```
+
+  Depuis la machine elle-même (console en `curl`), il faut donc fournir les
+  en-têtes : `-H 'X-NB-User: local' -H 'X-NB-Groups: admin'`.
+- **`cidr`** (repli, choisi automatiquement si le panel écoute sur le réseau) :
+  pas d'identité ; toute requête dont l'IP source n'est pas dans
+  `OMG_ALLOWED_CIDRS` (par défaut NetBird `100.64.0.0/10` + boucle locale) reçoit
+  un 403. Le LAN n'y a donc **pas** accès, même s'il atteint le port. Pour
+  revenir à ce mode : `OMG_LISTEN=0.0.0.0:8080` (ou `OMG_AUTH=cidr`).
+
+Dans les deux cas, **NetBird** décide en plus qui atteint la machine : les
+joueurs (`team-game`) n'ont que `25565/tcp` et `8081/tcp` ; le panel est
+réservé à `admin` et à un groupe dédié.
 
 Le panel peut lancer n'importe quel jar et exécuter des commandes serveur :
 quiconque y accède contrôle le compte `minecraft` de la machine. Ne l'ouvrez
@@ -58,10 +88,12 @@ pas d'agent à ajouter :
 
 - groupe de personnes **`team-minecraft-admin`** (dans les `auto_groups` des
   utilisateurs concernés) ;
-- **une** policy, une règle : `team-minecraft-admin` → `srv-minecraft`, `8080/tcp`.
+- **une** policy, une règle : `team-minecraft-admin` → `srv-minecraft`, `443/tcp`
+  (le Caddy ; en mode `cidr` sans Caddy, `8080/tcp`).
 
 Le groupe `admin` atteint déjà tous les ports de `srv-minecraft`. Adresse :
-**http://minecraft.netbird.selfhosted:8080**.
+**https://mc-panel.secretofarasgrasa.com** (mode `nb-gate`), ou
+`http://minecraft.netbird.selfhosted:8080` en mode `cidr`.
 
 ## Configuration
 
@@ -69,7 +101,9 @@ Le groupe `admin` atteint déjà tous les ports de `srv-minecraft`. Adresse :
 |---|---|---|
 | `OMG_DATA_DIR` | `/srv/minecraft` | Racine : `instances/`, `java/`, `tmp/`, `omg.json` |
 | `OMG_LISTEN` | `0.0.0.0:8080` | Adresse d'écoute du panel |
-| `OMG_ALLOWED_CIDRS` | `100.64.0.0/10,127.0.0.0/8,::1/128` | Réseaux autorisés |
+| `OMG_AUTH` | `auto` | `nb-gate` (en-têtes `X-NB-*`, exige une écoute locale), `cidr`, ou `auto` = `nb-gate` si `OMG_LISTEN` est local |
+| `OMG_ADMIN_GROUPS` | `admin,team-minecraft-admin` | Groupes NetBird admis en mode `nb-gate` |
+| `OMG_ALLOWED_CIDRS` | `100.64.0.0/10,127.0.0.0/8,::1/128` | Réseaux autorisés en mode `cidr` |
 | `OMG_GAME_PORT` | `25565` | Port imposé à chaque instance (`server-port`) |
 | `OMG_DEFAULT_MEMORY_MB` | `6144` | Mémoire max proposée à la création |
 | `OMG_BACKUP_DIR` | `$OMG_DATA_DIR/backups` | Sauvegardes — à monter **à part** des données |
@@ -205,7 +239,7 @@ docker run --rm omgminecraft-build > omgminecraft && chmod +x omgminecraft
 
 Le build lance aussi `vue-tsc` et les tests Rust. Le binaire est statique (musl).
 
-En développement : `OMG_DATA_DIR=./dev-data OMG_LISTEN=127.0.0.1:8080 cargo run` d'un
+En développement : `OMG_DATA_DIR=./dev-data OMG_LISTEN=127.0.0.1:8080 OMG_AUTH=cidr cargo run` d'un
 côté (après un premier `npm run build` dans `web/`, le binaire embarque `web/dist`),
 `npm run dev` dans `web/` de l'autre.
 

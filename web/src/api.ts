@@ -73,6 +73,11 @@ export interface Status {
   last_exit: string | null;
 }
 
+/** Personne connectée via nb-gate ; `null` en mode cidr (pas d'identité). */
+export interface Me {
+  user: { email: string; name: string; groups: string[] } | null;
+}
+
 export interface GameVersion {
   id: string;
   type: string;
@@ -159,6 +164,7 @@ const enc = encodeURIComponent;
 const i = (id: string) => `/instances/${enc(id)}`;
 
 export const api = {
+  me: () => req<Me>('GET', '/me'),
   instances: () => req<Instance[]>('GET', '/instances'),
   create: (body: { name: string; kind: Kind; mc_version: string; memory_max_mb: number; eula: boolean }) =>
     req<Instance>('POST', '/instances', body),

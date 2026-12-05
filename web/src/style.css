@@ -85,6 +85,7 @@ input[type='range'] { padding: 0; accent-color: var(--accent); }
 }
 .server-state { display: flex; align-items: center; gap: 0.4rem; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .actions { display: flex; align-items: center; gap: 0.5rem; }
+.who { color: var(--muted); font-size: 0.85rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
 .running .dot, .dot.running { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
